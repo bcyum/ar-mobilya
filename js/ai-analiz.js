@@ -97,6 +97,8 @@ const sayi = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? 
 // Kullanici girdisi her zaman AI'in onune gecer; bos alanlari oranla turet.
 export function sonIsle(a, girilen = {}) {
   a = a || {};
+  if (a.__ham) a = a.__ham; // tekrar islenirse ham AI yanitindan basla
+  const ham = a;
   const t = a.tahminiOlcuCm || {};
   const oran = a.gorunurOran || {};
   const gy = sayi(oran['genislik/yukseklik']);
@@ -120,9 +122,10 @@ export function sonIsle(a, girilen = {}) {
   if (yerlesim === 'duvar' && olcu.genislik && olcu.yukseklik) standart = enYakinStandart(olcu.genislik, olcu.yukseklik);
   return {
     ...a,
+    __ham: ham,
     yerlesim,
     olcu, kaynak, guven, standartOneri: standart,
-    gorunurOran: { gy: gy || (olcu.yukseklik ? olcu.genislik / olcu.yukseklik : 0), dg: dg || (olcu.genislik ? olcu.derinlik / olcu.genislik : 0) },
+    oran: { gy: gy || (olcu.yukseklik ? olcu.genislik / olcu.yukseklik : 0), dg: dg || (olcu.genislik ? olcu.derinlik / olcu.genislik : 0) },
     urunler: Array.isArray(a.urunler) ? a.urunler.filter((u) => Array.isArray(u?.kutu) && u.kutu.length === 4 && u.kutu[2] > u.kutu[0]) : [],
   };
 }

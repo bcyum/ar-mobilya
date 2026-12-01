@@ -1,4 +1,5 @@
 // Odamda Gor (AR): model-viewer ayarlari, USDZ (duvar icin dikey duzlem sabitleme), QR kod.
+import * as THREE from 'three';
 import { USDZExporter } from 'three/addons/exporters/USDZExporter.js';
 import { glbYukle, glbDisaAktar, kutuHesapla } from './olcek.js';
 import { olcuGeometrisi } from './olcu-cizgi.js';
@@ -25,6 +26,17 @@ export async function arDosyalari(glbBlob, { yerlesim = 'zemin', olcuCizgi = fal
 }
 
 export async function usdzUret(sahne, yerlesim = 'zemin') {
+  // USDZ yalnizca MeshStandardMaterial destekler; digerlerini (orn. unlit) donustur
+  sahne.traverse((o) => {
+    if (!o.isMesh) return;
+    const donustur = (m) => {
+      if (m.isMeshStandardMaterial) return m;
+      const y = new THREE.MeshStandardMaterial({ color: m.color, map: m.map || null, transparent: m.transparent, opacity: m.opacity, side: m.side, roughness: 1, metalness: 0 });
+      if (m.isMeshBasicMaterial) { y.emissive = m.color ? m.color.clone() : new THREE.Color(1, 1, 1); y.emissiveMap = m.map || null; }
+      return y;
+    };
+    o.material = Array.isArray(o.material) ? o.material.map(donustur) : donustur(o.material);
+  });
   const ab = await new USDZExporter().parseAsync(sahne, {
     maxTextureSize: 2048,
     includeAnchoringProperties: true,

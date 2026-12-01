@@ -48,7 +48,11 @@ function sayac() {
 // ---------------- Blob URL yonetimi ----------------
 let ekranUrlleri = [];
 function url(blob) { const u = URL.createObjectURL(blob); ekranUrlleri.push(u); return u; }
-function urlleriTemizle() { ekranUrlleri.forEach((u) => URL.revokeObjectURL(u)); ekranUrlleri = []; }
+// Ekrandan cikinca URL'ler biraz gecikmeyle birakilir: model-viewer gibi bilesenlerin devam eden yuklemeleri hata vermesin
+function urlleriTemizle() {
+  const eski = ekranUrlleri; ekranUrlleri = [];
+  setTimeout(() => eski.forEach((u) => URL.revokeObjectURL(u)), 20000);
+}
 
 // ---------------- Genel arayuz ----------------
 const baslikEl = document.getElementById('baslik');
@@ -296,12 +300,13 @@ function adim1() {
   };
 }
 
-function analizBaslat(bitince) {
+function analizBaslat(bitince, girilen = {}) {
   const t = taslak;
   const a = ayarlar();
   const foto = t.foto;
   t.analizHata = null;
-  t.analizSoz = analizEt(foto, {}, { anahtar: a.geminiAnahtar, model: a.geminiModel })
+  t.analizGirilen = JSON.stringify(girilen);
+  t.analizSoz = analizEt(foto, girilen, { anahtar: a.geminiAnahtar, model: a.geminiModel, yerlesimIpucu: t.yerlesimElle ? t.yerlesim : '' })
     .then((r) => { if (taslak === t && t.foto === foto) { t.analiz = r; sayacArtir('analiz'); bitince?.(r); } return r; })
     .catch((e) => { if (taslak === t) t.analizHata = e; throw e; });
   t.analizSoz.catch(() => {});
@@ -368,7 +373,8 @@ function aiBaslat() {
       .then((s) => { if (s === 'ayar') ayarlarEkrani(); else { t.mod = 'hizli'; hizliEkran(); } });
     return;
   }
-  if (!t.analizSoz) analizBaslat();
+  // Girilen olcu varsa analiz bu olculerle (yeniden) yapilir: sadece bos alanlar tahmin edilir
+  if (!t.analizSoz || (Object.keys(t.girilen).length && t.analizGirilen !== JSON.stringify(t.girilen))) analizBaslat(null, t.girilen);
   if (t.yerlesim === 'zemin' && a.uretimBeklemeden) uretimBaslat();
   olcuOnayEkrani({ sonra: 'ai' });
 }
@@ -384,16 +390,22 @@ function noktaCizimi(analiz, olcu) {
   } else if (Array.isArray(kutu) && kutu.length === 4) {
     G = [[kutu[0], kutu[3]], [kutu[2], kutu[3]]]; Y = [[kutu[0], kutu[3]], [kutu[0], kutu[1]]];
   } else return '';
-  const cizgi = (p, ad, deger, renk) => {
+  const cizgi = (p, renk) => {
     if (!p) return '';
     const [a, b] = p;
-    const mx = (Number(a[0]) + Number(b[0])) / 2, my = (Number(a[1]) + Number(b[1])) / 2;
-    return `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${renk}" stroke-width="5" vector-effect="non-scaling-stroke" marker-start="url(#ok)" marker-end="url(#ok)"/>
-      <foreignObject x="${mx - 90}" y="${my - 22}" width="180" height="44"><div xmlns="http://www.w3.org/1999/xhtml" style="text-align:center"><span class="olcu-etiket">${ad} ${cmYaz(deger)} cm</span></div></foreignObject>`;
+    return `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${renk}" stroke-width="5" vector-effect="non-scaling-stroke" marker-start="url(#ok)" marker-end="url(#ok)"/>`;
+  };
+  // Etiketler HTML olarak (SVG preserveAspectRatio=none yaziyi bozmasin)
+  const etiket = (p, ad, deger) => {
+    if (!p) return '';
+    const [a, b] = p;
+    const mx = (Number(a[0]) + Number(b[0])) / 20, my = (Number(a[1]) + Number(b[1])) / 20;
+    return `<span class="olcu-etiket foto-etiket" style="left:${mx}%;top:${my}%">${ad} ${cmYaz(deger)} cm</span>`;
   };
   return `<svg viewBox="0 0 1000 1000" preserveAspectRatio="none">
     <defs><marker id="ok" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f59e0b"/></marker></defs>
-    ${cizgi(G, 'G', olcu.genislik, '#f59e0b')}${cizgi(Y, 'Y', olcu.yukseklik, '#f59e0b')}${cizgi(D, 'D', olcu.derinlik, '#f59e0b')}</svg>`;
+    ${cizgi(G, '#f59e0b')}${cizgi(Y, '#f59e0b')}${cizgi(D, '#f59e0b')}</svg>
+    ${etiket(G, 'G', olcu.genislik)}${etiket(Y, 'Y', olcu.yukseklik)}${etiket(D, 'D', olcu.derinlik)}`;
 }
 
 /** Adim B: Olcu onay ekrani. sonra: 'ai' | 'hizli' */
@@ -423,7 +435,7 @@ async function olcuOnayEkrani({ sonra }) {
     if (taslak !== t) return;
     $('#analizDurum').innerHTML = `<div class="hata">Ölçü analizi başarısız: ${kacis(e.message)}</div>
       <div class="alt-butonlar"><button id="analizTekrar">Tekrar dene</button><button id="elleGir">Ölçüyü elle gir</button></div>`;
-    $('#analizTekrar').onclick = () => { analizBaslat(); olcuOnayEkrani({ sonra }); };
+    $('#analizTekrar').onclick = () => { analizBaslat(null, t.girilen); olcuOnayEkrani({ sonra }); };
     $('#elleGir').onclick = () => { t.analiz = sonIsle({ yerlesim: t.yerlesim }, t.girilen); formuGoster(t.analiz); };
     return;
   }
@@ -450,9 +462,10 @@ async function olcuOnayEkrani({ sonra }) {
     }
     $('#oranKilidi').checked = ayarlar().oranKilidi;
     $('#oranKilidi').onchange = (e) => ayarKaydet({ oranKilidi: e.target.checked });
+    // Fotograftaki oran (AI'in gorunur orani), yoksa ilk olculerden
     const oran = {
-      gy: olcu.genislik && olcu.yukseklik ? olcu.genislik / olcu.yukseklik : s.gorunurOran.gy,
-      dg: olcu.genislik && olcu.derinlik ? olcu.derinlik / olcu.genislik : s.gorunurOran.dg,
+      gy: s.oran.gy || (olcu.genislik && olcu.yukseklik ? olcu.genislik / olcu.yukseklik : 0),
+      dg: s.oran.dg || (olcu.genislik && olcu.derinlik ? olcu.derinlik / olcu.genislik : 0),
     };
     const cizimiYenile = () => {
       const o = olcuOku('o');
@@ -524,7 +537,7 @@ function cokluUrunSecimi(sonuc, sonra) {
     t.foto = await kirp(t.foto, k, 0.06);
     t.urunSecildi = true;
     if (u.ad && !t.ad) t.ad = u.ad;
-    analizBaslat();
+    analizBaslat(null, t.girilen);
     if (sonra === 'ai' && t.yerlesim === 'zemin' && ayarlar().uretimBeklemeden) uretimBaslat();
     olcuOnayEkrani({ sonra });
   });
@@ -625,7 +638,7 @@ function hizliEkran() {
     const o = olcuOku('h'); if (!o.hata) t.girilen = o;
     formuOku();
     if (!ayarlar().geminiAnahtar && !globalThis.__arTest?.analiz) { bildir('Önce Ayarlar\'dan Gemini anahtarı ekle'); return; }
-    if (!t.analizSoz) analizBaslat();
+    if (!t.analizSoz || (Object.keys(t.girilen).length && t.analizGirilen !== JSON.stringify(t.girilen))) analizBaslat(null, t.girilen);
     t.hizliOlcuGeri = () => hizliEkran();
     olcuOnayEkrani({ sonra: 'hizli' });
   };
@@ -708,7 +721,7 @@ function onizlemeEkrani() {
   ekran(t.ad || 'Önizleme', `
     <div class="yanyana">
       <img id="karsiFoto" alt="Fotoğraf">
-      <div><model-viewer id="mv" camera-controls shadow-intensity="1" exposure="1" environment-image="neutral" interaction-prompt="none"
+      <div><model-viewer id="mv" camera-controls max-camera-orbit="auto auto 100m" shadow-intensity="1" exposure="1" environment-image="neutral" interaction-prompt="none"
         camera-orbit="${zemin ? '30deg 70deg auto' : '0deg 85deg auto'}" ${t.yerlesim === 'duvar' ? '' : ''}></model-viewer></div>
     </div>
     <div id="boyutKontrol"></div>
@@ -733,6 +746,9 @@ function onizlemeEkrani() {
   const olcu = hotspotOlcu(mv, t.yerlesim);
   $('#olcuAc').onchange = (e) => olcu.goster(e.target.checked);
   mv.addEventListener('load', () => {
+    const yorunge = mv.getCameraOrbit();
+    mv.cameraOrbit = `${yorunge.theta}rad ${yorunge.phi}rad ${yorunge.radius * 1.3}m`;
+    mv.jumpCameraToGoal();
     const d = mv.getDimensions();
     const fark = [Math.abs(d.x * 100 - t.olcu.genislik), Math.abs(d.y * 100 - t.olcu.yukseklik), Math.abs(d.z * 100 - t.olcu.derinlik)];
     const tamam = fark.every((f) => f <= 1);

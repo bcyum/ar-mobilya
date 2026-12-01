@@ -101,7 +101,8 @@ function metinDokusu(metin) {
 /** AR icin 3D olcu cizgileri (ince kutular) ve metin panolari. boyut: metre (Vector3), kutu: Box3 */
 export function olcuGeometrisi(kutu, yerlesim = 'zemin') {
   const grup = new THREE.Group(); grup.name = 'olcuCizgileri';
-  const mat = new THREE.MeshBasicMaterial({ color: 0x0f766e });
+  // USDZ (Quick Look) yalnizca MeshStandardMaterial destekler: isiktan bagimsiz gorunsun diye emissive
+  const mat = new THREE.MeshStandardMaterial({ color: 0x0f766e, emissive: 0x0f766e, emissiveIntensity: 1, roughness: 1, metalness: 0 });
   const kalin = 0.004;
   const s = kutu.getSize(new THREE.Vector3());
   const { min, max } = kutu;
@@ -122,7 +123,7 @@ export function olcuGeometrisi(kutu, yerlesim = 'zemin') {
     const { t, oran } = metinDokusu(metin);
     const h = Math.min(0.06, Math.max(0.03, Math.max(s.x, s.y) * 0.05));
     const m = new THREE.Mesh(new THREE.PlaneGeometry(h * oran, h),
-      new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide }));
+      new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 1, roughness: 1, metalness: 0, transparent: true }));
     m.position.copy(konum);
     m.rotation.y = normalY;
     grup.add(m);
